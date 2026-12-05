@@ -19,6 +19,34 @@
   .sub{color:var(--dim); font-size:13px; margin-bottom:16px}
   .wrap{max-width:1180px; margin:0 auto}
   .panel{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px}
+  /* best build finder */
+  .findctl{display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; font-size:13px; margin-bottom:12px}
+  .findctl label{display:flex; align-items:center; gap:6px; color:var(--dim)}
+  .findctl .tgtinfo{font-size:12px; color:var(--dim)}
+  .findctl .tgtinfo b{color:var(--gold2)}
+  .fbtn{background:var(--panel2); color:var(--gold2); border:1px solid var(--gold); border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer}
+  .fbtn:hover{border-color:var(--gold2)}
+  .fbtn.A{border-color:var(--A); color:var(--A)} .fbtn.B{border-color:var(--B); color:var(--B)}
+  .fpath{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-bottom:12px}
+  .fstep{background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px}
+  .fstep .fn{font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:var(--dim); margin-bottom:6px}
+  .fstep .fi{display:flex; align-items:center; gap:8px; font-weight:700; color:var(--gold2); font-size:13px; line-height:1.25}
+  .fstep .fi img{width:34px; height:34px; border-radius:6px; border:1px solid var(--gold); flex:none}
+  .fstep .fv{font-size:12px; color:var(--txt); margin:6px 0 4px}
+  .fstep .fv b{color:var(--gold2)}
+  .fstep .falt{font-size:11px; color:var(--dim); line-height:1.6}
+  .fstep .falt img{width:16px; height:16px; border-radius:3px; vertical-align:-3px; margin-right:3px}
+  .fsum{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin-bottom:12px}
+  .fcard{background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:12px; line-height:1.6}
+  .fcard h3{margin:0 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--gold); font-weight:600}
+  .fcard b{color:var(--gold2)}
+  .fcard img{width:22px; height:22px; border-radius:4px; vertical-align:-6px; margin-right:4px; border:1px solid var(--line)}
+  .ksrow{display:grid; grid-template-columns:110px 1fr 44px; gap:8px; align-items:center; font-size:12px}
+  .ksrow .kt{height:6px; background:var(--track); border-radius:3px; overflow:hidden}
+  .ksrow .kt div{height:100%; background:var(--gold)}
+  .ksrow .kv{text-align:right; color:var(--dim)}
+  .factions{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+  .fnote{font-size:11px; color:var(--dim); line-height:1.6; margin-top:10px}
   .panel h2{font-size:13px; text-transform:uppercase; letter-spacing:1px; color:var(--gold);
     margin:0 0 12px; border-bottom:1px solid var(--line); padding-bottom:8px}
   .cols{display:grid; grid-template-columns:1.4fr 1fr; gap:16px; align-items:start}
@@ -200,6 +228,24 @@
       </dl>
       <div class="note">Each bar&apos;s % = how much more the leading build does than the other ((leader &minus; loser) &divide; loser) &mdash; except Gold cost, whose number is the flat gold gap. All damage is after the target&apos;s resistances, so the result changes with the target you pick.</div>
     </details>
+  </div>
+
+  <div class="panel">
+    <h2>Best Build Finder</h2>
+    <div class="findctl">
+      <label>Goal
+        <select id="find-goal" class="shardsel">
+          <option value="burst" selected>Full burst (W R AA Q E AA Q)</option>
+          <option value="allin">All-in (R AA Q E AA Q)</option>
+          <option value="trade">Short trade (Q E AA Q)</option>
+          <option value="poke">Poke (Q Q)</option>
+          <option value="dps">Sustained DPS</option>
+        </select></label>
+      <label><input type="checkbox" id="find-unseen"> Count Umbral Glaive&apos;s unseen bonus</label>
+      <span class="tgtinfo" id="findTgt"></span>
+    </div>
+    <div id="findOut"></div>
+    <div class="fnote">Tries every legendary item in the table and every legal rune page with the same damage model as the rest of the page. Each item is picked for the level you usually finish it at (1 item: level 6, 2: 9, 3: 13, 4: 16, 5: 18), on top of the items before it, so the order is a build path. Boots and runes are the ones that score best across all five steps. The free boots upgrade from the Midlane Quest is assumed done by your 3rd item. Fixed assumptions: Voltaic Cyclosword starts the fight Energized, Hubris has no stacks, Dark Harvest has 5 souls, and Naafiri stays above 70% health (Absolute Focus) and 50% health (Immortal Path). Sustained DPS leaves out one-off procs, so Electrocute, Dark Harvest, First Strike and Hail of Blades all score the same there. Starters, components and defensive needs (armor, magic resist, Guardian Angel) are not part of the search.</div>
   </div>
 
   <div class="panel">
@@ -398,9 +444,18 @@ const CRIT_BONUS = 0.75;                           // crits deal 175%
 const legendStacks = L => Math.min(10, Math.max(0, Math.round((clampL(L)-1)*10/13)));
 const burnPerSec = (L, bad) => lvlScale(3,12,L) + 0.07*bad;   // Deathfire Touch, before its +75% ramp
 
-function totals(b, L){
+// A build as plain data: {items:{id:true}, ks, rn:{rune:true}, shards:[...], souls, hubris, voltaicOn, glaiveOn, otherAD, otherLeth, otherAH}
+function readBuild(b){
+  const items = {}; ITEMS.forEach(it=>{ if(chk(b+'-en-'+it.id)) items[it.id]=true; });
+  const rn = {}; MINORS.forEach(m=>{ rn[m.k] = chk(b+'-r-'+m.k); });
+  return { items, ks:$(b+'-keystone').value, rn, shards:[0,1,2].map(i=>$(b+'-shard'+i).value),
+    souls:num(b+'-dh-souls'), hubris:num(b+'-hubris-stacks'), voltaicOn:chk(b+'-voltaic-on'), glaiveOn:chk(b+'-glaive-on'),
+    otherAD:num(b+'-other-ad'), otherLeth:num(b+'-other-leth'), otherAH:num(b+'-other-ah') };
+}
+const totals = (b, L) => totalsOf(readBuild(b), L);
+function totalsOf(S, L){
   let ad=0, leth=0, ah=0, cost=0, ms=0, msFlat=0, hp=0, armor=0, mr=0, crit=0, keep=1, asBonus=0, amp=1;
-  const has = id => chk(b+'-en-'+id);
+  const has = id => !!S.items[id];
   ITEMS.forEach(it=>{
     if(has(it.id)){
       ad+=it.ad; leth+=it.leth||0; ah+=it.ah||0; cost+=it.cost;
@@ -409,11 +464,9 @@ function totals(b, L){
       if(it.amp) amp*=(1+it.amp);
     }
   });
-  ad+=num(b+'-other-ad'); leth+=num(b+'-other-leth'); ah+=num(b+'-other-ah');
+  ad+=S.otherAD||0; leth+=S.otherLeth||0; ah+=S.otherAH||0;
   // runes
-  const ks = $(b+'-keystone').value;
-  const rn = {}; MINORS.forEach(m=>{ rn[m.k] = chk(b+'-r-'+m.k); });
-  const shards = [0,1,2].map(i=>$(b+'-shard'+i).value);
+  const ks = S.ks, rn = S.rn, shards = S.shards;
   shards.forEach(s=>{
     if(s==='ad') ad += 5.4;                        // 9 adaptive force = 5.4 AD
     else if(s==='as') asBonus += 10;
@@ -426,7 +479,7 @@ function totals(b, L){
   if(rn.trans) ah += (clampL(L)>=5?5:0) + (clampL(L)>=8?5:0);
   const bah = rn.legend ? 1.5*legendStacks(L) : 0;  // basic ability haste (Q/W/E only)
   // Hubris "Eminence": 15 (+3 per stack) bonus AD for 90s after a takedown (melee values).
-  const hubrisStacks = has('hubris') ? num(b+'-hubris-stacks') : 0;
+  const hubrisStacks = has('hubris') ? (S.hubris||0) : 0;
   if(hubrisStacks>0) ad += 15 + 3*hubrisStacks;
   // Youmuu's "Haunt": +20 move speed out of combat (melee).
   if(has('youmuu')) msFlat += 20;
@@ -448,9 +501,9 @@ function totals(b, L){
   const totMR = NAAFIRI.mr + NAAFIRI.mrL*g + mr;
   return { bad:ad, baseAD, ad:baseAD+ad, leth, pen:1-keep, ah, bah, cost, ms, msFlat, rawMS, finalMS, crit:Math.min(100,crit), as,
     hp:maxHP, armor:totArmor, mr:totMR, ehp:maxHP*(1+(totArmor+totMR)/200), amp,
-    ks, rn, shards, souls:num(b+'-dh-souls'),
-    profane:has('profane'), voltaic:has('voltaic') && chk(b+'-voltaic-on'), bastion:has('bastion'),
-    glaive:has('glaive') && chk(b+'-glaive-on'), eclipse:has('eclipse'), collector:has('collector'),
+    ks, rn, shards, souls:S.souls||0,
+    profane:has('profane'), voltaic:has('voltaic') && !!S.voltaicOn, bastion:has('bastion'),
+    glaive:has('glaive') && !!S.glaiveOn, eclipse:has('eclipse'), collector:has('collector'),
     cleaver:has('cleaver'), axiom:has('axiom'), serylda:has('serylda') };
 }
 const cdQWE = (T,base) => base/(1+(T.ah+T.bah)/100);
@@ -971,6 +1024,182 @@ function renderShowdown(A, B, L, tgt){
   ].join('');
 }
 
+// ---- best build finder ----
+// Searches every legendary item and every legal rune page in this file's model for the highest score on one goal.
+const BOOT_PATHS = [
+  {t2:'gluttonous', t3:'immortal'}, {t2:'swift', t3:'swiftmarch'}, {t2:'ionian', t3:'crimson'},
+  {t2:'steelcaps', t3:'steelcaps'}, {t2:'mercs', t3:'mercs'},
+];
+const T3_FROM = 3;             // the Midlane Quest's free boots upgrade is assumed done by the 3rd completed item
+const FIND_STAGES = [1,2,3,4,5];
+const FIND_GOALS = {
+  burst:{label:'Full burst', combo:'burst'}, allin:{label:'All-in', combo:'allin'},
+  trade:{label:'Short trade', combo:'trade'}, poke:{label:'Poke', combo:'poke'}, dps:{label:'Sustained DPS'},
+};
+const LEGENDARIES = ITEMS.filter(it=>it.tier==='L').map(it=>it.id);
+// the target at a level, without touching the page's target inputs
+function targetAt(L){
+  const p = $('tgt-preset').value;
+  if(TGT[p]) return {armor:r0(TGT[p].armor(L)), mr:r0(TGT[p].mr(L)), hp:r0(TGT[p].hp(L)), preset:p};
+  return {armor:Math.max(0,num('tgt-armor')), mr:Math.max(0,num('tgt-mr')), hp:Math.max(1,num('tgt-hp')), preset:p};
+}
+// Every legal rune page that differs in modelled runes. Rows with no modelled rune are left to the player.
+function runePages(){
+  const trees = [...new Set(MINORS.map(m=>m.tree))];
+  const rowsOf = tree => { const r={}; MINORS.filter(m=>m.tree===tree).forEach(m=>{ (r[m.row]=r[m.row]||[]).push(m.k); }); return Object.values(r); };
+  const product = lists => lists.reduce((acc,l)=>acc.flatMap(a=>l.map(x=>a.concat([x]))), [[]]);
+  const secondary = tree => {
+    const rows = rowsOf(tree);
+    if(rows.length<=2) return product(rows);                       // every modelled row fits
+    const out = [];
+    for(let i=0;i<rows.length;i++) for(let j=i+1;j<rows.length;j++) out.push(...product([rows[i],rows[j]]));
+    return out;
+  };
+  const pages = [];
+  KEYSTONES.filter(k=>k.tree).forEach(k=>{
+    const prim = product(rowsOf(k.tree));
+    trees.filter(t=>t!==k.tree).forEach(t=>{
+      secondary(t).forEach(sec=> prim.forEach(p=> pages.push({ks:k.k, minors:p.concat(sec)}) ));
+    });
+  });
+  return pages;
+}
+const SHARD_PICKS = (()=>{ const out=[]; SHARDS[0].forEach(a=>SHARDS[1].forEach(b=>out.push([a.k,b.k,'hps']))); return out; })();
+function findBestBuild(goalKey, opts){
+  opts = opts||{};
+  const onlyItems = opts.items;
+  const goal = FIND_GOALS[goalKey];
+  const pool = onlyItems || LEGENDARIES;
+  const saved = Object.assign({}, sel);
+  const steps = goal.combo ? COMBOS.find(c=>c.id===goal.combo).steps : null;
+  const ctx = FIND_STAGES.map(k=>{ const L = LVL_BY_ITEMS[k]; return {k, L, ranks:ranksAtLevel(L), tgt:targetAt(L)}; });
+  const score = (spec, c) => {
+    Object.assign(sel, c.ranks);
+    const T = totalsOf(spec, c.L);
+    return steps ? sim(T, c.L, c.tgt, steps).dmgT : dpsCalc(T, c.L, c.tgt).dps;
+  };
+  const spec = (items, boots, k, runes) => {
+    const o = {}; items.forEach(id=>{ o[id]=true; }); o[k>=T3_FROM ? boots.t3 : boots.t2] = true;
+    const rn = {}; runes.minors.forEach(m=>{ rn[m]=true; });
+    return {items:o, ks:runes.ks, rn, shards:runes.shards, souls:5, hubris:0, voltaicOn:true, glaiveOn:!!opts.unseen};
+  };
+  // greedy item path: at each stage add the item that scores best on top of the earlier ones
+  const pathFor = (boots, runes) => {
+    const items = [], stages = [];
+    ctx.forEach(c=>{
+      const opts = pool.filter(id=>!items.includes(id)).map(id=>({id, v:score(spec(items.concat([id]), boots, c.k, runes), c)}))
+        .sort((a,b)=>b.v-a.v);
+      items.push(opts[0].id);
+      stages.push({k:c.k, L:c.L, pick:opts[0].id, v:opts[0].v, alts:opts.slice(1,4)});
+    });
+    return {items, stages, boots, runes};
+  };
+  const evalPath = (p, runes, boots) => ctx.map(c=>score(spec(p.items.slice(0,c.k), boots||p.boots, c.k, runes||p.runes), c));
+  const rel = (vals, ref) => vals.reduce((s,v,i)=>s+v/ref[i],0);
+  let runes = {ks:DEF_RUNES.keystone, minors:DEF_RUNES.minors.slice(), shards:DEF_RUNES.shards.slice()};
+  let boots = BOOT_PATHS[0], best = pathFor(boots, runes);
+  const pages = runePages();
+  for(let round=0; round<3; round++){
+    const before = best.items.join()+boots.t2+runes.ks+runes.minors.join()+runes.shards.join();
+    // best boots for this path and rune page
+    const ref = evalPath(best);
+    boots = BOOT_PATHS.map(b=>({b, s:rel(evalPath(best, null, b), ref)})).sort((x,y)=>y.s-x.s)[0].b;
+    // best rune page and shards for this path
+    let top = null;
+    pages.forEach(pg=> SHARD_PICKS.forEach(sh=>{
+      const r = {ks:pg.ks, minors:pg.minors, shards:sh};
+      const s = rel(evalPath(best, r, boots), ref);
+      if(!top || s>top.s) top = {r, s};
+    }));
+    runes = top.r;
+    best = pathFor(boots, runes);
+    if(best.items.join()+boots.t2+runes.ks+runes.minors.join()+runes.shards.join() === before) break;
+  }
+  // keystone ranking for the final path (each keystone with its own best page)
+  const ref = evalPath(best);
+  const ksRank = KEYSTONES.filter(k=>k.tree).map(k=>{
+    let top = -1;
+    pages.filter(pg=>pg.ks===k.k).forEach(pg=>{ const s = rel(evalPath(best, {ks:pg.ks, minors:pg.minors, shards:runes.shards}), ref); if(s>top) top=s; });
+    return {k:k.k, s:top/ctx.length};
+  }).sort((a,b)=>b.s-a.s);
+  // best 5 items in any order at the last stage, to check the greedy path didn't miss a combination
+  const last = ctx[ctx.length-1];
+  let full = null;
+  const pick = (start, chosen) => {
+    if(chosen.length===last.k){ const v = score(spec(chosen, boots, last.k, runes), last); if(!full || v>full.v) full = {items:chosen.slice(), v}; return; }
+    for(let i=start;i<pool.length;i++){ chosen.push(pool[i]); pick(i+1, chosen); chosen.pop(); }
+  };
+  pick(0, []);
+  Object.assign(sel, saved);
+  return Object.assign(best, {goal:goalKey, ksRank, full});
+}
+
+
+const ORD = ['1st','2nd','3rd','4th','5th'];
+const itemById = id => ITEMS.find(it=>it.id===id);
+const icoTag = it => `<img src="${iconUrl(it)}" alt="" ${HIDEIMG}>`;
+let lastFind = null;
+function renderFinder(){
+  const goal = $('find-goal').value;
+  const r = findBestBuild(goal, {unseen:chk('find-unseen')});
+  lastFind = r;
+  const p = $('tgt-preset').value;
+  $('findTgt').innerHTML = TGT[p] ? `Target: <b>${TGT[p].label}</b>, following each step&apos;s level` : `Target: <b>Custom</b> (${num('tgt-armor')} armor, ${num('tgt-mr')} MR, ${num('tgt-hp')} HP)`;
+  const unit = goal==='dps' ? 'damage / s' : 'damage';
+  const fmt = v => goal==='dps' ? r1(v) : r0(v).toLocaleString();
+  const steps = r.stages.map((s,i)=>{
+    const it = itemById(s.pick);
+    const alts = s.alts.map(a=>{ const ai=itemById(a.id); return `<div>${icoTag(ai)}${ai.name} <span>&minus;${r1(100-a.v/s.v*100)}%</span></div>`; }).join('');
+    return `<div class="fstep"><div class="fn">${ORD[i]} item &middot; level ${s.L}</div>
+      <div class="fi">${icoTag(it)}<span>${it.name}</span></div>
+      <div class="fv"><b>${fmt(s.v)}</b> ${unit}</div>
+      <div class="falt">Next best:${alts}</div></div>`;
+  }).join('');
+  const b2 = itemById(r.boots.t2), b3 = itemById(r.boots.t3);
+  const bootsHTML = b2.id===b3.id ? `${icoTag(b2)}<b>${b2.name}</b>` : `${icoTag(b2)}<b>${b2.name}</b> &rarr; ${icoTag(b3)}<b>${b3.name}</b><br><span class="dim">Upgraded for free once the Midlane Quest is done.</span>`;
+  const ks = KEYSTONES.find(k=>k.k===r.runes.ks);
+  const minors = r.runes.minors.map(k=>MINORS.find(m=>m.k===k));
+  const prim = minors.filter(m=>m.tree===ks.tree), sec = minors.filter(m=>m.tree!==ks.tree);
+  const secTree = sec.length ? sec[0].tree : '';
+  const shards = r.runes.shards.map((k,i)=>SHARDS[i].find(x=>x.k===k).name);
+  const runesHTML = `<b>${ks.name}</b> (${ks.tree})${prim.length?'<br>'+prim.map(m=>m.name).join(' &middot; '):''}
+    ${sec.length?`<br>${secTree}: ${sec.map(m=>m.name).join(' &middot; ')}${sec.length<2?' &middot; any':''}`:''}
+    <br>Shards: ${shards.join(' / ')}`;
+  const ksHTML = r.ksRank.map(k=>{ const kk=KEYSTONES.find(x=>x.k===k.k); const pct=k.s*100/r.ksRank[0].s;
+    return `<div class="ksrow"><span>${kk.name}</span><div class="kt"><div style="width:${r1(pct)}%"></div></div><span class="kv">${r0(pct)}%</span></div>`; }).join('');
+  const greedy = r.stages[r.stages.length-1];
+  const same = r.full.items.slice().sort().join()===r.items.slice().sort().join();
+  const fullHTML = same
+    ? `The best 5 items in any order are the same items. Buying them in this order is the strongest path.`
+    : `The best 5 items in any order are ${r.full.items.map(id=>icoTag(itemById(id))+itemById(id).name).join(', ')}: <b>${fmt(r.full.v)}</b> ${unit}, ${r1((r.full.v/greedy.v-1)*100)}% more than the path above at level 18.`;
+  $('findOut').innerHTML = `<div class="fpath">${steps}</div>
+    <div class="fsum">
+      <div class="fcard"><h3>Boots</h3>${bootsHTML}</div>
+      <div class="fcard"><h3>Rune page</h3>${runesHTML}</div>
+      <div class="fcard"><h3>Keystones, each with its best page</h3>${ksHTML}</div>
+      <div class="fcard"><h3>Full build check</h3>${fullHTML}</div>
+    </div>
+    <div class="factions">
+      <button class="fbtn A" data-load="A">Load into Build A</button>
+      <button class="fbtn B" data-load="B">Load into Build B</button>
+    </div>`;
+  document.querySelectorAll('[data-load]').forEach(btn=>{ btn.onclick=()=>loadFound(btn.dataset.load); });
+}
+function loadFound(b){
+  const r = lastFind; if(!r) return;
+  ITEMS.forEach(it=>{ $(b+'-en-'+it.id).checked = r.items.includes(it.id) || it.id===r.boots.t3; });
+  $(b+'-keystone').value = r.runes.ks;
+  MINORS.forEach(m=>{ $(b+'-r-'+m.k).checked = r.runes.minors.includes(m.k); });
+  r.runes.shards.forEach((s,i)=>{ $(b+'-shard'+i).value = s; });
+  $(b+'-hubris-stacks').value = 0; $(b+'-dh-souls').value = 5;
+  $(b+'-voltaic-on').checked = true; $(b+'-glaive-on').checked = chk('find-unseen');
+  $(b+'-other-ad').value = 0; $(b+'-other-leth').value = 0; $(b+'-other-ah').value = 0;
+  autoLevelFromItems();
+  render();
+}
+let findTimer = null;
+const scheduleFind = () => { clearTimeout(findTimer); findTimer = setTimeout(renderFinder, 250); };
+
 // ---- render ----
 function render(){
   const L=num('level');
@@ -1016,6 +1245,7 @@ document.addEventListener('input', e=>{
   if(id==='level') Object.assign(sel, ranksAtLevel(num('level')));
   if(id==='tgt-armor' || id==='tgt-mr' || id==='tgt-hp') $('tgt-preset').value='custom';
   render();
+  if(/^(tgt-|find-)/.test(id)) scheduleFind();
 });
 document.addEventListener('change', e=>{
   const id = e.target && typeof e.target.id==='string' ? e.target.id : '';
@@ -1027,9 +1257,11 @@ document.addEventListener('change', e=>{
     autoLevelFromItems();
   }
   render();
+  if(/^(tgt-|find-)/.test(id)) scheduleFind();
 });
 autoLevelFromItems();
 render();
+setTimeout(renderFinder, 0);
 </script>
 </body>
 </html>
