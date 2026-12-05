@@ -15,6 +15,7 @@ A single-page build comparison tool for Naafiri in League of Legends. Pick two b
   - All-in: R → AA → Q → E → AA → Q
   - Full burst: W → R → AA → Q → E → AA → Q
 - **Sustained output**: damage and healing per second on effective cooldowns, including a ramped Deathfire Touch burn.
+- **Best build finder**: searches every legendary item and every legal rune page for the best build on one goal (full burst, all-in, short trade, poke or sustained DPS) against the target you pick. It shows the item order, boots, rune page and a ranking of keystones, and can load the result into Build A or B.
 
 ## How to use it
 
@@ -25,6 +26,23 @@ A single-page build comparison tool for Naafiri in League of Legends. Pick two b
 5. Click the rank buttons on an ability box to change its rank. Hover any bar segment for its exact value.
 
 Physical damage is shown after the target's armor and magic damage after its magic resist. Lethality, armor penetration and magic damage runes are only worth what they do against the target you pick.
+
+## Best build finder
+
+The finder uses the same damage model as the rest of the page:
+
+- **Item order:** it picks one item per step, each at the level you usually finish it (1 item: level 6, 2: 9, 3: 13, 4: 16, 5: 18), on top of the items before it. Each step lists the next best items and how far behind they are.
+- **Boots and runes:** it keeps the boots and rune page that score best across all five steps. Rune pages follow the in-game rules: one keystone path, one secondary path with two runes from different rows.
+- **Full build check:** it also tries every set of 5 items at level 18, to show whether a different combination beats the path.
+
+Its fixed assumptions:
+
+- The Midlane Quest's free boots upgrade is done by the 3rd item.
+- Voltaic Cyclosword starts the fight Energized.
+- Hubris has no stacks and Dark Harvest has 5 souls.
+- Umbral Glaive's unseen bonus only counts if you tick the box.
+
+Starters, components and defensive needs aren't part of the search.
 
 ## Defaults
 
@@ -73,7 +91,7 @@ Everything lives in `index.html`, with no build step. The numbers to change are 
 - `NAAFIRI`: her base stats and growth
 - `DDV`: the Data Dragon version used for icons
 
-Stats are added up in `totals`. Item passives and runes are applied in `sim`, which runs the combos, and in `dpsCalc`, which builds the sustained card.
+Stats are added up in `totalsOf`, which takes a build as plain data (`readBuild` reads one from the page). Item passives and runes are applied in `sim`, which runs the combos, and in `dpsCalc`, which builds the sustained card. The finder is `findBestBuild`; `BOOT_PATHS` lists which boots upgrade into which.
 
 ## Running locally
 
